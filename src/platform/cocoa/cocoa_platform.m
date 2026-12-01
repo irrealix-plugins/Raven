@@ -10,6 +10,7 @@
 
 #include "../platform.h"
 #include "../../core/accessibility.h"
+#include "../../core/context.h"
 
 struct rvn_pwindow_t {
     NSWindow* handle;
@@ -420,11 +421,13 @@ static void rvn_cocoa_resize_drag(rvn_pwindow_t* window) {
 static int rvn_cocoa_init(rvn_pevent_handler_t handler, rvn_pregion_handler_t regions) {
     g_cocoa.handler = handler;
     g_cocoa.regions = regions;
-    g_cocoa.pool = [[NSAutoreleasePool alloc] init];
-    [NSApplication sharedApplication];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-    [NSApp finishLaunching];
-    [NSApp activateIgnoringOtherApps:YES];
+    if (!g_rvn.host_dispatches_events) {
+        g_cocoa.pool = [[NSAutoreleasePool alloc] init];
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        [NSApp finishLaunching];
+        [NSApp activateIgnoringOtherApps:YES];
+    }
     g_cocoa.initialized = R_TRUE;
     return R_TRUE;
 }
@@ -625,6 +628,7 @@ static void rvn_cocoa_child_set_rect(rvn_pwindow_t* child, int x, int y, int wid
     else [child->view setHidden:YES];
 }
 static void rvn_cocoa_pump(double timeout_seconds) {
+    if (g_rvn.host_dispatches_events) return;
     NSDate* limit = timeout_seconds < 0.0 ? [NSDate distantFuture] :
         (timeout_seconds == 0.0 ? [NSDate distantPast] : [NSDate dateWithTimeIntervalSinceNow:timeout_seconds]);
     for (;;) {
@@ -645,6 +649,7 @@ static void rvn_cocoa_pump(double timeout_seconds) {
     [g_cocoa.pool drain]; g_cocoa.pool = [[NSAutoreleasePool alloc] init];
 }
 static void rvn_cocoa_wake(void) {
+    if (g_rvn.host_dispatches_events) return;
     NSEvent* event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0];
     [NSApp postEvent:event atStart:YES];
 }

@@ -119,6 +119,8 @@ typedef struct RInitDesc {
 	int headless;
 	/** Global UI scale multiplier applied on top of the monitor scale. 0 = 1.0. */
 	float ui_scale;
+	/** Cocoa only: the embedding application already dispatches AppKit events. */
+	int host_dispatches_events;
 } RInitDesc;
 
 /** Memory functions of the application, to replace the allocator of Raven. See Rset_allocator. */

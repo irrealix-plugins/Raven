@@ -172,6 +172,7 @@ typedef struct rvn_context_t {
 	uint64_t ui_thread;
 	double start_time;
 	float ui_scale;
+	int host_dispatches_events;
 	int vsync;
 	RBackend backend;
 	const rvn_platform_t* platform;
