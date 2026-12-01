@@ -12,6 +12,7 @@
 
 #include "../platform.h"
 #include "../../core/accessibility.h"
+#include "../../core/context.h"
 #include "../../core/transfer.h"
 #include "../apple/webkit_web_view.h"
 #include "../../widget/widget.h"
@@ -1331,33 +1332,37 @@ static void rvn_cocoa_tray_set_menu(rvn_ptray_t* tray, const rvn_pmenu_t* items,
 static int rvn_cocoa_init(rvn_pevent_handler_t handler, rvn_pregion_handler_t regions) {
     g_cocoa.handler = handler;
     g_cocoa.regions = regions;
-    g_cocoa.pool = [[NSAutoreleasePool alloc] init];
-    [NSApplication sharedApplication];
-    {
-        /* LSUIElement in the Info.plist of the bundle: an agent (menu bar
-         * only, no Dock icon, no menu bar of its own); else a regular app */
-        id ui_element = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"LSUIElement"];
-        BOOL agent = ui_element && [ui_element respondsToSelector:@selector(boolValue)] && [ui_element boolValue];
-        [NSApp setActivationPolicy:agent ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
-    }
-    /* a bar with the menu of the application until a window gives its own (Cmd+Q quits through the core) */
     g_cocoa.menu_target = [[RavenCocoaMenuTarget alloc] init];
-    g_cocoa.default_menu = rvn_cocoa_main_menu(NULL, 0);
-    [NSApp setMainMenu:g_cocoa.default_menu];
-    g_cocoa.app_delegate = [[RavenCocoaAppDelegate alloc] init];
-    [NSApp setDelegate:g_cocoa.app_delegate];
-    [NSApp finishLaunching];
-    [NSApp activateIgnoringOtherApps:YES];
+    if (!g_rvn.host_dispatches_events) {
+        g_cocoa.pool = [[NSAutoreleasePool alloc] init];
+        [NSApplication sharedApplication];
+        {
+            /* LSUIElement in the Info.plist of the bundle: an agent (menu bar
+             * only, no Dock icon, no menu bar of its own); else a regular app */
+            id ui_element = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"LSUIElement"];
+            BOOL agent = ui_element && [ui_element respondsToSelector:@selector(boolValue)] && [ui_element boolValue];
+            [NSApp setActivationPolicy:agent ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
+        }
+        /* a bar with the menu of the application until a window gives its own (Cmd+Q quits through the core) */
+        g_cocoa.default_menu = rvn_cocoa_main_menu(NULL, 0);
+        [NSApp setMainMenu:g_cocoa.default_menu];
+        g_cocoa.app_delegate = [[RavenCocoaAppDelegate alloc] init];
+        [NSApp setDelegate:g_cocoa.app_delegate];
+        [NSApp finishLaunching];
+        [NSApp activateIgnoringOtherApps:YES];
+    }
     g_cocoa.initialized = R_TRUE;
     return R_TRUE;
 }
 static void rvn_cocoa_shutdown(void) {
-    [NSApp setMainMenu:nil];
-    [NSApp setDelegate:nil];
+    if (!g_rvn.host_dispatches_events) {
+        [NSApp setMainMenu:nil];
+        [NSApp setDelegate:nil];
+        [[NSApp dockTile] setBadgeLabel:nil];
+        [[NSApp dockTile] setContentView:nil];
+    }
     if (g_cocoa.app_delegate) { [g_cocoa.app_delegate release]; g_cocoa.app_delegate = nil; }
     if (g_cocoa.dock_menu) { [g_cocoa.dock_menu release]; g_cocoa.dock_menu = nil; }
-    [[NSApp dockTile] setBadgeLabel:nil];
-    [[NSApp dockTile] setContentView:nil];
     g_cocoa.progress_state = 0;
     if (g_cocoa.default_menu) { [g_cocoa.default_menu release]; g_cocoa.default_menu = nil; }
     if (g_cocoa.menu_target) { [g_cocoa.menu_target release]; g_cocoa.menu_target = nil; }
@@ -1714,6 +1719,7 @@ static void rvn_cocoa_web_view_set_parent(rvn_pweb_view_t* view, rvn_pwindow_t* 
     rvn_webkit_set_parent_view(view, parent ? (void*)parent->view : NULL);
 }
 static void rvn_cocoa_pump(double timeout_seconds) {
+    if (g_rvn.host_dispatches_events) return;
     NSDate* limit = timeout_seconds < 0.0 ? [NSDate distantFuture] :
         (timeout_seconds == 0.0 ? [NSDate distantPast] : [NSDate dateWithTimeIntervalSinceNow:timeout_seconds]);
     for (;;) {
@@ -1734,6 +1740,7 @@ static void rvn_cocoa_pump(double timeout_seconds) {
     [g_cocoa.pool drain]; g_cocoa.pool = [[NSAutoreleasePool alloc] init];
 }
 static void rvn_cocoa_wake(void) {
+    if (g_rvn.host_dispatches_events) return;
     /* Called from any thread: the render thread after every frame, worker
        threads through Rtask_post, the application through Rwake_up. The event
        is autoreleased on the calling thread, and only the UI thread drains a
