@@ -1,4 +1,5 @@
 *.pyc
+*.o
 .vs/
 .vscode/
 CMakeSettings.json
